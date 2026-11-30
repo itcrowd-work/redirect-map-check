@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Browser interface: an upload over the size limit now gets the "The upload is larger than … MB" message. Before, the server answered while the upload was still arriving, which reset the connection, and on macOS the browser could show a network error instead.
+- The interface and the demo servers close every open connection when they stop.
+- Tests: the upload-limit test could hang on macOS; the test helper now fails with a clear error instead of waiting forever, the suite has a 120-second per-test limit, and the teardown has a 15-second limit.
+
 ## 0.2.1 (28 November 2026)
 
 No code changes. Three options that already worked are now part of the promised API, for tools that run the checker's parts behind a browser interface (redirect-map-plan's `ui`):

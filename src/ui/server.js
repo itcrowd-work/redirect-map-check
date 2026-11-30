@@ -99,16 +99,25 @@ function send(res, status, body, headers = {}) {
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
+const DRAIN_LIMIT = 256 * 1024 * 1024; // past this, stop reading an oversized upload and drop the connection
+
 async function readJson(req, limit = MAX_BODY) {
   const tooBig = () => httpError(413, `The upload is larger than ${Math.round(limit / 1024 / 1024)} MB.`);
-  if (Number(req.headers['content-length']) > limit) throw tooBig();
+  // Too big: keep reading and dropping the rest, then answer. Answering mid-upload resets the
+  // connection, and the browser (on macOS especially) then loses the 413 and shows a network error.
+  let over = Number(req.headers['content-length']) > limit;
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > limit) throw tooBig();
-    chunks.push(chunk);
+    if (size > limit) over = true;
+    if (!over) chunks.push(chunk);
+    else if (size > limit + DRAIN_LIMIT) {
+      req.destroy();
+      break;
+    }
   }
+  if (over) throw tooBig();
   let value;
   try {
     value = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
@@ -528,8 +537,9 @@ export async function startUi({ port = 0, open = true, defaults = {}, version = 
     async close() {
       if (current.status === 'running') current.controller.abort();
       for (const client of clients) client.end();
-      await new Promise((r) => server.close(r));
-      server.closeAllConnections?.();
+      const closed = new Promise((r) => server.close(r));
+      server.closeAllConnections();
+      await closed;
       if (current.dir) await rm(current.dir, { recursive: true, force: true });
       if (launcherDir) await rm(launcherDir, { recursive: true, force: true });
     },

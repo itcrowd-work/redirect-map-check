@@ -25,17 +25,38 @@ before(async () => {
 after(async () => {
   await ui.close();
   await demo.close();
-});
+}, { timeout: 15_000 });
 
 /** Raw HTTP so we can set Host/Origin headers that fetch() wouldn't let us forge. */
-function raw(path, { method = 'GET', headers = {}, body } = {}) {
+function raw(path, { method = 'GET', headers = {}, body, timeoutMs = 20_000 } = {}) {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    let gotResponse = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(value);
+    };
     const req = request({ host: '127.0.0.1', port: ui.port, path, method, headers: { host: `127.0.0.1:${ui.port}`, ...headers } }, (res) => {
+      gotResponse = true;
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+      res.on('end', () => finish(resolve, { status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+      res.on('error', (err) => finish(reject, err));
     });
-    req.on('error', (err) => (err.code === 'EPIPE' || err.code === 'ECONNRESET' ? null : reject(err)));
+    const timer = setTimeout(() => {
+      req.destroy();
+      finish(reject, new Error(`${method} ${path}: no response after ${timeoutMs} ms`));
+    }, timeoutMs);
+    // EPIPE/ECONNRESET while sending can still be followed by the response, so wait for it;
+    // but if the connection closes with no response at all, fail now instead of waiting forever.
+    req.on('error', (err) => {
+      if (err.code !== 'EPIPE' && err.code !== 'ECONNRESET') finish(reject, err);
+    });
+    req.on('close', () => {
+      if (!gotResponse) finish(reject, new Error(`${method} ${path}: connection closed without a response`));
+    });
     if (body) req.write(body);
     req.end();
   });
