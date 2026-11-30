@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (30 November 2026)
 
 - Browser interface: an upload over the size limit now gets the "The upload is larger than … MB" message. Before, the server answered while the upload was still arriving, which reset the connection, and on macOS the browser could show a network error instead.
 - The interface and the demo servers close every open connection when they stop.
