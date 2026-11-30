@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- README: the recommended-fix quotes now match the tool's own text word for word (for example "staging often blocks crawlers", not "usually"); where a quote is shortened the cut is marked with "…".
+- README: documents the browser interface's ~48 MB per-file upload limit (the 64 MB request limit is measured after the file is encoded for upload), that a chosen `--port` already in use exits with an error while only the default port falls back to a free one, exactly when a URL is reported `rate-limited` (still 429 after retries — either a `Retry-After` longer than 30 s, reported without waiting, or a short or absent one that was retried until `--retries` ran out), and that a request without an `Origin` header is accepted though the token and a JSON body are still required.
+- Tests: a 5,000-URL run against a local server checks that every URL is followed and the counts add up ("We test it with 5,000 URLs").
+- CI now runs on Windows (windows-latest, Node 22) alongside the Ubuntu matrix.
+
 ## 0.2.2 (30 November 2026)
 
 - Browser interface: an upload over the size limit now gets the "The upload is larger than … MB" message. Before, the server answered while the upload was still arriving, which reset the connection, and on macOS the browser could show a network error instead.

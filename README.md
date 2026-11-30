@@ -149,12 +149,12 @@ Tested against http://127.0.0.1:4102
 A few of the things it caught, with the fix it recommends:
 
 - **`/products/walnut-desk` → 404.** *"The rule is right but /shop/office/walnut-desk doesn't exist. Publish /shop/office/walnut-desk, or point /products/walnut-desk (and row 6) at a live page."*
-- **`/products/rattan-chair` → homepage.** *"Change the rule for /products/rattan-chair to a 301 straight to /shop/living/rattan-armchair, which is live. It currently lands on /."*
-- **`/products/pine-bookshelf` → the oak dining table.** The redirect does exactly what the map says, so a URL-only check passes it. The old page's title and H1 share no words with the new page's, so it's flagged: *"Check row 10 of the map … A closer match on the new site is /shop/storage/pine-bookshelf, a strong match."*
+- **`/products/rattan-chair` → homepage.** *"Change the rule for /products/rattan-chair to a 301 straight to /shop/living/rattan-armchair, which is live … It currently lands on /."*
+- **`/products/pine-bookshelf` → the oak dining table.** The redirect does exactly what the map says, so a URL-only check passes it. The old page's title and H1 share no words with the new page's, so it's flagged: *"Check row 10 of the map … A closer match on the new site is /shop/storage/pine-bookshelf …, a strong match."*
 - **`/blog/spring-collection` loops.** *"/journal/spring-collection sends visitors back to /blog/spring-collection. Remove that rule, then redirect /blog/spring-collection once, with a 301, to /journal/spring-collection-2026."*
 - **`/blog/caring-for-solid-wood` takes two hops.** *"… The first hop only adds a trailing slash, so the migration rule never sees the original URL: make the rule match that form too, or put it first."*
-- **`/cart`** is disallowed by staging's robots.txt, so it's an `unchecked` error, not a pass: *"robots.txt on … disallows /cart, so we didn't request it. If you own the site (staging usually blocks crawlers), re-run with --ignore-robots."*
-- **`/gift-cards`** is in the old sitemap, has no row in the map and 404s. *"Add a row for /gift-cards to the map and a 301 to the page that replaces it. The closest live page we found is /shop/gift-vouchers, a strong match."* /shop/gift-wrapping is listed as a possible second.
+- **`/cart`** is disallowed by staging's robots.txt, so it's an `unchecked` error, not a pass: *"robots.txt on … disallows /cart, so we didn't request it. If you own the site (staging often blocks crawlers), re-run with --ignore-robots."*
+- **`/gift-cards`** is in the old sitemap, has no row in the map and 404s. *"Add a row for /gift-cards to the map and a 301 to the page that replaces it. The closest live page we found is /shop/gift-vouchers …, a strong match."* /shop/gift-wrapping is listed as a possible second.
 
 Each problem in `report.html` and `report.csv` also carries the full status chain, the expected URL and the final URL.
 
@@ -183,15 +183,15 @@ npx redirect-map-check ui --sitemap https://www.example.com/sitemap.xml --map re
 
 Files named on the command line (a saved sitemap, the map, `--new-urls`) stay on your machine: the page shows their names and a tick box to use them.
 
-It listens on port 47470 (or a free one if that's taken), so **Done** marks are kept in your browser between sessions. `--port <n>` picks another port and `--no-open` prints the address instead of opening the browser. Stop it with Ctrl+C. To try it on the demo sites: `npm run demo:ui`.
+It listens on port 47470 (or a free one if that's taken), so **Done** marks are kept in your browser between sessions. `--port <n>` picks another port and `--no-open` prints the address instead of opening the browser. A `--port` you choose that's already taken exits with an error; only the default port falls back to a free one. Stop it with Ctrl+C. To try it on the demo sites: `npm run demo:ui`.
 
 On a normal command-line run, `--open` opens `report.html` in your browser when the check finishes.
 
 How it stays private:
 - It listens on 127.0.0.1 only. Requests with another `Host` header are refused, so a website can't reach it through DNS tricks.
 - Everything except the empty page itself needs the access token from the address the tool prints. The page keeps the token for that tab and removes it from the address bar; it sends it in a header, so downloads don't put it in your history. Don't share the printed address.
-- Changes (start, cancel, save) also need this page's own origin and a JSON body, so other websites you have open can't start a check.
-- Files you pick go from the page to the tool on your machine, into a temporary folder that's removed after the check; nothing is uploaded anywhere else. The page can't ask the tool to read files on your disk: only the files you pick, or the ones you named on the command line. A dropped sitemap index can only point at files dropped with it.
+- Changes (start, cancel, save) need a JSON body, and when the browser sends an `Origin` header it must be this page's own, so other websites you have open can't start a check. A request with no `Origin` header at all is accepted, and the token and a JSON body are still required.
+- Files you pick go from the page to the tool on your machine, into a temporary folder that's removed after the check; nothing is uploaded anywhere else. The page can't ask the tool to read files on your disk: only the files you pick, or the ones you named on the command line. A dropped sitemap index can only point at files dropped with it. Each file you pick can be up to about 48 MB: the 64 MB request limit is measured after the file is encoded for upload, which adds roughly a third.
 - The page has a strict Content Security Policy and shows check results as text only, so a hostile page title can't run code in it.
 
 ## Before launch: test against staging
@@ -267,7 +267,7 @@ This tool sends real requests to real servers, so it behaves:
 - At most 4 requests in flight, and at least 250 ms between requests to the same host. Every redirect hop is a request of its own and waits its turn; we never let a library follow redirects for us.
 - It identifies itself: `redirect-map-check/<version> (+https://itcrowd.work/tools/redirect-map-check/)`.
 - It reads robots.txt for every host it visits, honours `Disallow`/`Allow` (with `*` and `$`), the group for its own name (`User-agent: redirect-map-check`) or `*`, and `Crawl-delay` (capped at 30 s), and skips what it's told to skip. If robots.txt answers 5xx, it stays off that host, as RFC 9309 asks. Skipped URLs are reported as `unchecked`, never as clean.
-- It retries once, backing off, and respects `Retry-After` up to 30 s. A server that asks for longer gets a `rate-limited` result instead of an early retry, and after any 429 it slows down on that host.
+- It retries once by default (`--retries`), backing off, and respects `Retry-After` up to 30 s. A URL is reported `rate-limited` when it still answers 429 after those retries — either because the server's `Retry-After` asks for longer than 30 s (reported straight away, without waiting), or because a short or absent `Retry-After` was honoured, the retry ran, and the URL answered 429 again. After any 429 it also waits longer between requests to that host, doubling the gap each time, at least 1 s and at most 30 s.
 - It only downloads the first 2 MB of a page (decompressed), and only when it needs the title and H1.
 
 ## Security
