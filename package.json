@@ -26,7 +26,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-timeout=120000",
     "demo": "node demo/run.js",
     "demo:ui": "node demo/ui.js"
   },

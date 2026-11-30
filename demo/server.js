@@ -139,7 +139,7 @@ export async function startDemo({ oldPort = 0, newPort = 0, publicOrigin } = {})
   return {
     oldOrigin,
     newOrigin,
-    close: () => Promise.all([oldServer, newServer].map((s) => new Promise((r) => s.close(r)))),
+    close: () => Promise.all([oldServer, newServer].map((s) => { const closed = new Promise((r) => s.close(r)); s.closeAllConnections(); return closed; })),
   };
 }
 
